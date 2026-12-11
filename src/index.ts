@@ -63,7 +63,10 @@ async function main(): Promise<void> {
   node dist/index.js --digest-test   # dayjest formatini sinash (har manbadan 1 ta, belgilamaydi)`);
 }
 
-main().catch((err) => {
-  console.error("[fatal]", (err as Error).message);
-  process.exit(1);
-});
+main()
+  // CLI bir martalik: ochiq qolgan HTTP ulanishlar (keep-alive) jarayonni ushlab turmasin.
+  .then(() => process.exit(0))
+  .catch((err) => {
+    console.error("[fatal]", (err as Error).message);
+    process.exit(1);
+  });
