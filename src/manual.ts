@@ -1,6 +1,6 @@
 import type { StateStore } from "./db.js";
 import { fetchAll } from "./rss.js";
-import { formatMessage, publish } from "./telegram.js";
+import { formatMessage, publish, escapeHtml } from "./telegram.js";
 import { effective, type SlotType } from "./settings.js";
 
 /**
@@ -64,7 +64,10 @@ export async function channelExport(store: StateStore) {
 }
 
 export interface ManualPost {
-  kind: SlotType;
+  /** digest — kunlik yangiliklar jamlanmasi: body tayyor HTML (faqat <b>, <i>, <a href>), navbatga ta'sir qilmaydi. */
+  kind: SlotType | "digest";
+  /** digest: bir kunda bir marta; qayta chiqarish kerak bo'lsa true. */
+  force?: boolean;
   /** rss: tanlangan elementning id'si (eksportdagi) — qayta chiqmasligi uchun belgilanadi. */
   itemId?: string;
   source?: string;
@@ -75,9 +78,38 @@ export interface ManualPost {
   imageUrl?: string;
 }
 
+function tashkentDate(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date());
+}
+
+/** Kunlik jamlanma: HTML body (faqat ruxsat etilgan teglar), navbat (seq) o'zgarmaydi. */
+async function publishDigest(store: StateStore, p: ManualPost): Promise<number | undefined> {
+  const day = tashkentDate();
+  const markId = `digest:${day}`;
+  if (store.isPosted(markId) && !p.force) throw new Error(`Bugungi (${day}) jamlanma allaqachon chiqqan`);
+  const body = p.body.trim();
+  const tags = body.match(/<\/?[a-z][^>]*>/gi) ?? [];
+  const bad = tags.filter((t) => !/^<\/?(b|i)>$|^<a href="https?:\/\/[^"<>]+">$|^<\/a>$/i.test(t));
+  if (bad.length) throw new Error(`Ruxsat etilmagan HTML: ${bad.slice(0, 3).join(" ")}`);
+  const s = effective(store);
+  const hashtags = (p.hashtags ?? [])
+    .map((h) => `#${h.replace(/^#/, "").replace(/[^\p{L}\p{N}_]/gu, "")}`)
+    .join(" ");
+  const parts = [`<b>${escapeHtml(p.title.trim())}</b>`, "", body];
+  if (hashtags) parts.push("", hashtags);
+  if (s.signature) parts.push("", escapeHtml(s.signature));
+  const text = parts.join("\n");
+  if (text.length > 4096) throw new Error(`Matn juda uzun (${text.length} > 4096)`);
+  const id = await publish(text);
+  if (id) store.setSetting("last_message_id", String(id));
+  if (!store.isPosted(markId)) store.markPosted(markId, "Digest", p.title.trim());
+  return id;
+}
+
 export async function channelPublish(store: StateStore, p: ManualPost): Promise<number | undefined> {
   if (!p.title?.trim() || !p.body?.trim()) throw new Error("title va body bo'sh bo'lmasin");
   if (/[Ѐ-ӿ]/.test(`${p.title} ${p.body}`)) throw new Error("Matnda kirill harflari bor — faqat lotin");
+  if (p.kind === "digest") return publishDigest(store, p);
   const s = effective(store);
   const text = formatMessage(
     { title: p.title.trim(), body: p.body.trim(), hashtags: (p.hashtags ?? []).map((h) => h.replace(/^#/, "")) },
