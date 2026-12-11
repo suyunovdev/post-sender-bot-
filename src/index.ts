@@ -5,7 +5,7 @@ import { runOnce } from "./poster.js";
 import { checkAccess } from "./telegram.js";
 import { notifyAdmins } from "./alerts.js";
 import { runDigest, exportDigest } from "./digest.js";
-import { channelExport, channelPublish, type ManualPost } from "./manual.js";
+import { channelExport, channelPublish, channelRender, channelMark, type ManualPost, type RenderedPost } from "./manual.js";
 
 /**
  * CLI (qo'lda ishlatish uchun). Doimiy xizmat: `node dist/service.js`.
@@ -29,7 +29,12 @@ async function main(): Promise<void> {
   }
 
   // Kanalni tashqi agent yuritadi: navbatdagi slot materiali (JSON) / tayyor postni chiqarish (stdin JSON)
-  if (args.includes("--channel-export") || args.includes("--channel-publish")) {
+  if (
+    args.includes("--channel-export") ||
+    args.includes("--channel-publish") ||
+    args.includes("--channel-render") ||
+    args.includes("--channel-mark")
+  ) {
     const store = new StateStore(config.dbPath);
     store.seedIfEmpty(SOURCES, PROJECTS);
     try {
@@ -38,9 +43,19 @@ async function main(): Promise<void> {
       } else {
         const chunks: Buffer[] = [];
         for await (const c of process.stdin) chunks.push(c as Buffer);
-        const post = JSON.parse(Buffer.concat(chunks).toString("utf8")) as ManualPost;
-        const id = await channelPublish(store, post);
-        console.log(`[channel] ✅ chiqdi, message_id=${id ?? "?"}, navbat=${store.getSeq()}`);
+        const input = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        if (args.includes("--channel-render")) {
+          // Egasining akkauntidan yuborish uchun: tayyor matn + belgilash ma'lumoti (hech narsa yozilmaydi)
+          console.log(JSON.stringify(channelRender(store, input as ManualPost)));
+        } else if (args.includes("--channel-mark")) {
+          // {rendered: RenderedPost, messageId}: tashqarida chiqarilgan postni belgilash
+          const { rendered, messageId } = input as { rendered: RenderedPost; messageId?: number };
+          channelMark(store, rendered, messageId);
+          console.log(`[channel] ✅ belgilandi (${rendered.markId}), navbat=${store.getSeq()}`);
+        } else {
+          const id = await channelPublish(store, input as ManualPost);
+          console.log(`[channel] ✅ chiqdi, message_id=${id ?? "?"}, navbat=${store.getSeq()}`);
+        }
       }
     } finally {
       store.close();
@@ -95,7 +110,9 @@ async function main(): Promise<void> {
   node dist/index.js --digest-test   # dayjest formatini sinash (har manbadan 1 ta, belgilamaydi)
   node dist/index.js --digest-export # yangi elementlar JSON (AI'siz, xulosani tashqi agent qiladi)
   node dist/index.js --channel-export   # kanal: navbatdagi slot materiali (JSON)
-  node dist/index.js --channel-publish  # kanal: stdin'dagi tayyor post JSON'ini chiqarish`);
+  node dist/index.js --channel-publish  # kanal: stdin'dagi tayyor post JSON'ini bot orqali chiqarish
+  node dist/index.js --channel-render   # kanal: post JSON → tayyor matn (egasining akkauntidan yuborish uchun)
+  node dist/index.js --channel-mark     # kanal: {rendered, messageId} — tashqarida chiqqan postni belgilash`);
 }
 
 main()

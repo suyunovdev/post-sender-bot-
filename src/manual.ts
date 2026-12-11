@@ -82,46 +82,62 @@ function tashkentDate(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date());
 }
 
-/** Kunlik jamlanma: HTML body (faqat ruxsat etilgan teglar), navbat (seq) o'zgarmaydi. */
-async function publishDigest(store: StateStore, p: ManualPost): Promise<number | undefined> {
-  const day = tashkentDate();
-  const markId = `digest:${day}`;
-  if (store.isPosted(markId) && !p.force) throw new Error(`Bugungi (${day}) jamlanma allaqachon chiqqan`);
-  const body = p.body.trim();
-  const tags = body.match(/<\/?[a-z][^>]*>/gi) ?? [];
-  const bad = tags.filter((t) => !/^<\/?(b|i)>$|^<a href="https?:\/\/[^"<>]+">$|^<\/a>$/i.test(t));
-  if (bad.length) throw new Error(`Ruxsat etilmagan HTML: ${bad.slice(0, 3).join(" ")}`);
-  const s = effective(store);
-  const hashtags = (p.hashtags ?? [])
-    .map((h) => `#${h.replace(/^#/, "").replace(/[^\p{L}\p{N}_]/gu, "")}`)
-    .join(" ");
-  const parts = [`<b>${escapeHtml(p.title.trim())}</b>`, "", body];
-  if (hashtags) parts.push("", hashtags);
-  if (s.signature) parts.push("", escapeHtml(s.signature));
-  const text = parts.join("\n");
-  if (text.length > 4096) throw new Error(`Matn juda uzun (${text.length} > 4096)`);
-  const id = await publish(text);
-  if (id) store.setSetting("last_message_id", String(id));
-  if (!store.isPosted(markId)) store.markPosted(markId, "Digest", p.title.trim());
-  return id;
+/** Tayyor kanal xabari: matn (HTML), rasm, belgilash ma'lumoti. */
+export interface RenderedPost {
+  text: string;
+  imageUrl: string | null;
+  markId: string;
+  source: string;
+  title: string;
+  /** true — navbat (seq) suriladi; jamlanma uchun false. */
+  advanceSeq: boolean;
 }
 
-export async function channelPublish(store: StateStore, p: ManualPost): Promise<number | undefined> {
+/** Postni kanal formatiga keltiradi (imzo, hashtag, havola) — yubormaydi va belgilamaydi. */
+export function channelRender(store: StateStore, p: ManualPost): RenderedPost {
   if (!p.title?.trim() || !p.body?.trim()) throw new Error("title va body bo'sh bo'lmasin");
   if (/[Ѐ-ӿ]/.test(`${p.title} ${p.body}`)) throw new Error("Matnda kirill harflari bor — faqat lotin");
-  if (p.kind === "digest") return publishDigest(store, p);
   const s = effective(store);
+  if (p.kind === "digest") {
+    const day = tashkentDate();
+    const markId = `digest:${day}`;
+    if (store.isPosted(markId) && !p.force) throw new Error(`Bugungi (${day}) jamlanma allaqachon chiqqan`);
+    const body = p.body.trim();
+    const tags = body.match(/<\/?[a-z][^>]*>/gi) ?? [];
+    const bad = tags.filter((t) => !/^<\/?(b|i)>$|^<a href="https?:\/\/[^"<>]+">$|^<\/a>$/i.test(t));
+    if (bad.length) throw new Error(`Ruxsat etilmagan HTML: ${bad.slice(0, 3).join(" ")}`);
+    const hashtags = (p.hashtags ?? [])
+      .map((h) => `#${h.replace(/^#/, "").replace(/[^\p{L}\p{N}_]/gu, "")}`)
+      .join(" ");
+    const parts = [`<b>${escapeHtml(p.title.trim())}</b>`, "", body];
+    if (hashtags) parts.push("", hashtags);
+    if (s.signature) parts.push("", escapeHtml(s.signature));
+    const text = parts.join("\n");
+    if (text.length > 4096) throw new Error(`Matn juda uzun (${text.length} > 4096)`);
+    return { text, imageUrl: null, markId, source: "Digest", title: p.title.trim(), advanceSeq: false };
+  }
   const text = formatMessage(
     { title: p.title.trim(), body: p.body.trim(), hashtags: (p.hashtags ?? []).map((h) => h.replace(/^#/, "")) },
     p.link,
     s.signature
   );
-  const id = await publish(text, p.imageUrl || undefined);
-  if (id) store.setSetting("last_message_id", String(id));
   const markId =
     p.kind === "rss" && p.itemId ? p.itemId : `${p.kind === "project" ? "project" : "original"}:${Date.now()}`;
   const source = p.kind === "rss" ? p.source ?? "RSS" : p.kind === "project" ? "Project" : "Original";
-  store.markPosted(markId, source, p.title.trim());
-  store.setSeq(store.getSeq() + 1);
+  return { text, imageUrl: p.imageUrl || null, markId, source, title: p.title.trim(), advanceSeq: true };
+}
+
+/** Tashqaridan (masalan egasining akkauntidan) chiqarilgan postni belgilaydi va navbatni suradi. */
+export function channelMark(store: StateStore, r: RenderedPost, messageId?: number): void {
+  if (messageId) store.setSetting("last_message_id", String(messageId));
+  if (!store.isPosted(r.markId)) store.markPosted(r.markId, r.source, r.title);
+  if (r.advanceSeq) store.setSeq(store.getSeq() + 1);
+}
+
+/** Bot orqali chiqarish (eski yo'l): render → publish → belgilash. */
+export async function channelPublish(store: StateStore, p: ManualPost): Promise<number | undefined> {
+  const r = channelRender(store, p);
+  const id = await publish(r.text, r.imageUrl ?? undefined);
+  channelMark(store, r, id);
   return id;
 }
