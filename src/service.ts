@@ -64,7 +64,7 @@ async function main(): Promise<void> {
 
       // 2) Shaxsiy dayjest — har soatning :05 da (DIGEST_HOURS ichida), /pauza ta'sir qilmaydi
       const [hh, mm] = hhmm.split(":").map(Number);
-      if (config.digestChatId && mm === 5 && hours.includes(hh) && lastDigest !== stamp) {
+      if (config.digestChatId && config.digestAuto && mm === 5 && hours.includes(hh) && lastDigest !== stamp) {
         lastDigest = stamp;
         try {
           const r = await runDigest(store);
@@ -104,7 +104,7 @@ async function main(): Promise<void> {
   console.log(
     `[service] ishga tushdi. Jadval: ${s.scheduleTimes.join(", ")} (Toshkent), ` +
       `bir ishda ${s.maxPerRun} post. Admin: ${config.adminUserIds.join(", ")}. ` +
-      `Dayjest: ${config.digestChatId ? `yoqilgan (${config.digestHours}, har soat :05)` : "o'chiq"}`
+      `Dayjest: ${config.digestChatId && config.digestAuto ? `yoqilgan (${config.digestHours}, har soat :05)` : "avto o'chiq"}`
   );
 }
 

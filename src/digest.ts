@@ -310,6 +310,27 @@ export async function runDigest(store: StateStore, opts: { test?: boolean } = {}
   return result;
 }
 
+/**
+ * AI'siz eksport: yangi elementlarni yig'adi (birinchi o'qishda faqat belgilaydi), "ko'rildi" deb belgilaydi va
+ * JSON qilib qaytaradi. Xulosa va yuborishni tashqi agent (Claude) qiladi — Gemini kaliti yo'q paytda.
+ */
+export async function exportDigest(store: StateStore): Promise<{ items: Omit<RawItem, "id">[]; seeded: string[] }> {
+  const batches = await Promise.all(DIGEST_SOURCES.map((s) => fetchSource(s, store).then((items) => ({ s, items }))));
+  const seeded: string[] = [];
+  const fresh: RawItem[] = [];
+  for (const { s, items } of batches) {
+    if (!store.digestHasSource(s.name)) {
+      for (const it of items) store.markDigest(it.id, it.source, it.title, false);
+      if (items.length) seeded.push(`${s.name} (${items.length})`);
+      continue;
+    }
+    fresh.push(...items.filter((it) => !store.digestSeen(it.id)).slice(0, s.max ?? 5));
+  }
+  for (const r of fresh) store.markDigest(r.id, r.source, r.title, false);
+  store.pruneDigest();
+  return { items: fresh.map(({ id: _id, ...rest }) => rest), seeded };
+}
+
 /** "8-22" → [8..22]: shu soatlarning :05 daqiqasida dayjest tekshiriladi (Toshkent). */
 export function digestHours(): number[] {
   const m = config.digestHours.match(/^(\d{1,2})-(\d{1,2})$/);

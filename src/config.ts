@@ -71,6 +71,8 @@ export const config = {
   digestChatId: optional("DIGEST_CHAT_ID", ""),
   /** Dayjest qaysi bot orqali ketadi (bo'sh = asosiy TELEGRAM_BOT_TOKEN). */
   digestBotToken: optional("DIGEST_BOT_TOKEN", ""),
+  /** 1 = xizmat o'zi soatlik yuboradi (Gemini bilan); 0 = faqat CLI eksport (xulosani tashqi agent qiladi). */
+  digestAuto: optional("DIGEST_AUTO", "1") === "1",
   /** Dayjest tekshiriladigan soatlar (Toshkent, "8-22" = 08:05 ... 22:05). Tunda yig'ilgani ertalab keladi. */
   digestHours: optional("DIGEST_HOURS", "8-22"),
   /** Dayjestdagi «g'oyalar» bo'limi uchun startaplar tavsifi (faqat ommaviy, xavfsiz ma'lumot). */

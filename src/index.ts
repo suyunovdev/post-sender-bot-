@@ -4,7 +4,7 @@ import { PROJECTS } from "./projects.js";
 import { runOnce } from "./poster.js";
 import { checkAccess } from "./telegram.js";
 import { notifyAdmins } from "./alerts.js";
-import { runDigest } from "./digest.js";
+import { runDigest, exportDigest } from "./digest.js";
 
 /**
  * CLI (qo'lda ishlatish uchun). Doimiy xizmat: `node dist/service.js`.
@@ -24,6 +24,17 @@ async function main(): Promise<void> {
   if (args.includes("--healthcheck")) {
     await checkAccess();
     console.log("[healthcheck] Bot va kanal ulanishi OK ✅");
+    return;
+  }
+
+  // Dayjest eksporti (AI'siz): yangi elementlar JSON qilib stdout'ga, "ko'rildi" deb belgilanadi
+  if (args.includes("--digest-export")) {
+    const store = new StateStore(config.dbPath);
+    try {
+      console.log(JSON.stringify(await exportDigest(store)));
+    } finally {
+      store.close();
+    }
     return;
   }
 
@@ -60,7 +71,8 @@ async function main(): Promise<void> {
   node dist/index.js --healthcheck   # bot+kanal ulanishini tekshirish
   node dist/index.js --once          # hoziroq bir marta post qo'yish
   node dist/index.js --digest        # shaxsiy dayjest: hoziroq bir ish
-  node dist/index.js --digest-test   # dayjest formatini sinash (har manbadan 1 ta, belgilamaydi)`);
+  node dist/index.js --digest-test   # dayjest formatini sinash (har manbadan 1 ta, belgilamaydi)
+  node dist/index.js --digest-export # yangi elementlar JSON (AI'siz, xulosani tashqi agent qiladi)`);
 }
 
 main()
