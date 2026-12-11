@@ -64,6 +64,24 @@ export const config = {
     ),
   /** Standart post jadvali (Toshkent vaqti, HH:MM). Chatdan o'zgartiriladi. */
   scheduleDefault: optional("SCHEDULE", "10:00,19:00"),
+  /**
+   * Shaxsiy dayjest (src/digest.ts): AI kompaniyalari va tadqiqotlar yangiliklari egasiga
+   * shaxsiy chatda. DIGEST_CHAT_ID bo'sh bo'lsa — dayjest o'chiq.
+   */
+  digestChatId: optional("DIGEST_CHAT_ID", ""),
+  /** Dayjest qaysi bot orqali ketadi (bo'sh = asosiy TELEGRAM_BOT_TOKEN). */
+  digestBotToken: optional("DIGEST_BOT_TOKEN", ""),
+  /** Dayjest tekshiriladigan soatlar (Toshkent, "8-22" = 08:05 ... 22:05). Tunda yig'ilgani ertalab keladi. */
+  digestHours: optional("DIGEST_HOURS", "8-22"),
+  /** Dayjestdagi «g'oyalar» bo'limi uchun startaplar tavsifi (faqat ommaviy, xavfsiz ma'lumot). */
+  digestContext: optional(
+    "DIGEST_CONTEXT",
+    "NAVI — O'zbekistondagi bolalar uchun IT ta'lim platformasi (LMS, mobil ilova, AI ustoz, gamifikatsiya); " +
+      "1gram — 1 daqiqalik vertikal video kurslar platformasi (foydalanuvchilar yaratadigan kontent); " +
+      "Ustoz (ustozedu.uz) — o'zbek tilidagi onlayn kurslar marketpleysi; " +
+      "Zyron CRM — kichik biznes uchun SaaS CRM va Telegram botlar; " +
+      "DeklarantAI — bojxona deklaratsiyasini AI bilan to'ldirish."
+  ),
   /** Admin-botga buyruq bera oladigan Telegram ID'lar. */
   adminUserIds: optional("ADMIN_USER_IDS", "6307446924")
     .split(",")

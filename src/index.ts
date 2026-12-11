@@ -4,6 +4,7 @@ import { PROJECTS } from "./projects.js";
 import { runOnce } from "./poster.js";
 import { checkAccess } from "./telegram.js";
 import { notifyAdmins } from "./alerts.js";
+import { runDigest } from "./digest.js";
 
 /**
  * CLI (qo'lda ishlatish uchun). Doimiy xizmat: `node dist/service.js`.
@@ -26,6 +27,21 @@ async function main(): Promise<void> {
     return;
   }
 
+  // Shaxsiy dayjest: --digest (hoziroq bir ish), --digest-test (har manbadan eng yangi 1 ta, belgilamaydi)
+  if (args.includes("--digest") || args.includes("--digest-test")) {
+    const store = new StateStore(config.dbPath);
+    try {
+      const r = await runDigest(store, { test: args.includes("--digest-test") });
+      console.log(
+        `[digest] yangi ${r.fresh}, yuborildi ${r.sent}, saralandi ${r.skipped}` +
+          (r.seeded.length ? `, birinchi o'qish: ${r.seeded.join(", ")}` : "")
+      );
+    } finally {
+      store.close();
+    }
+    return;
+  }
+
   if (args.includes("--once")) {
     const store = new StateStore(config.dbPath);
     store.seedIfEmpty(SOURCES, PROJECTS);
@@ -42,7 +58,9 @@ async function main(): Promise<void> {
   console.log(`Foydalanish:
   node dist/service.js               # doimiy xizmat (rejalashtiruvchi + admin-bot)
   node dist/index.js --healthcheck   # bot+kanal ulanishini tekshirish
-  node dist/index.js --once          # hoziroq bir marta post qo'yish`);
+  node dist/index.js --once          # hoziroq bir marta post qo'yish
+  node dist/index.js --digest        # shaxsiy dayjest: hoziroq bir ish
+  node dist/index.js --digest-test   # dayjest formatini sinash (har manbadan 1 ta, belgilamaydi)`);
 }
 
 main().catch((err) => {

@@ -34,6 +34,13 @@ export class StateStore {
         name        TEXT NOT NULL,
         url         TEXT NOT NULL UNIQUE
       );
+      CREATE TABLE IF NOT EXISTS digest_seen (
+        id          TEXT PRIMARY KEY,      -- shaxsiy dayjest elementining kaliti (manba:url)
+        source      TEXT NOT NULL,
+        title       TEXT,
+        seen_at     INTEGER NOT NULL,      -- unix millisekund
+        sent        INTEGER NOT NULL DEFAULT 0  -- 1 = foydalanuvchiga yuborilgan, 0 = faqat ko'rilgan
+      );
       CREATE TABLE IF NOT EXISTS projects (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
         name        TEXT NOT NULL,
@@ -217,6 +224,30 @@ export class StateStore {
   prune(olderThanDays = 90): void {
     const cutoff = Date.now() - olderThanDays * 24 * 60 * 60 * 1000;
     this.db.prepare("DELETE FROM posted WHERE posted_at < ?").run(cutoff);
+  }
+
+  // ---- Shaxsiy dayjest (src/digest.ts) ----
+  /** Bu element dayjestda avval ko'rilganmi (yuborilgan yoki saralashda tushib qolgan)? */
+  digestSeen(id: string): boolean {
+    return this.db.prepare("SELECT 1 FROM digest_seen WHERE id = ?").get(id) !== undefined;
+  }
+
+  /** Manba bo'yicha birorta yozuv bormi — yo'q bo'lsa, birinchi ishga tushish (eskilar yuborilmaydi). */
+  digestHasSource(source: string): boolean {
+    return this.db.prepare("SELECT 1 FROM digest_seen WHERE source = ? LIMIT 1").get(source) !== undefined;
+  }
+
+  markDigest(id: string, source: string, title: string, sent: boolean): void {
+    this.db
+      .prepare(
+        "INSERT OR REPLACE INTO digest_seen (id, source, title, seen_at, sent) VALUES (?, ?, ?, ?, ?)"
+      )
+      .run(id, source, title, Date.now(), sent ? 1 : 0);
+  }
+
+  pruneDigest(olderThanDays = 60): void {
+    const cutoff = Date.now() - olderThanDays * 24 * 60 * 60 * 1000;
+    this.db.prepare("DELETE FROM digest_seen WHERE seen_at < ?").run(cutoff);
   }
 
   close(): void {

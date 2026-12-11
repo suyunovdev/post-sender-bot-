@@ -5,6 +5,7 @@ import { effective, challengeState, tashkentToday } from "./settings.js";
 import { runOnce, postChallengeAndAdvance } from "./poster.js";
 import { startAdminBot } from "./admin.js";
 import { notifyAdmins } from "./alerts.js";
+import { runDigest, digestHours } from "./digest.js";
 
 /** Hozirgi Toshkent vaqti "HH:MM" shaklida. */
 function tashkentHHMM(): string {
@@ -39,6 +40,8 @@ async function main(): Promise<void> {
   // Rejalashtiruvchi — har 30s tekshiradi, mos daqiqada bir marta post qo'yadi.
   let lastFired = "";
   let lastChallenge = "";
+  let lastDigest = "";
+  const hours = digestHours();
   setInterval(() => {
     void (async () => {
       const hhmm = tashkentHHMM();
@@ -59,7 +62,23 @@ async function main(): Promise<void> {
         }
       }
 
-      // 2) Oddiy jadval
+      // 2) Shaxsiy dayjest — har soatning :05 da (DIGEST_HOURS ichida), /pauza ta'sir qilmaydi
+      const [hh, mm] = hhmm.split(":").map(Number);
+      if (config.digestChatId && mm === 5 && hours.includes(hh) && lastDigest !== stamp) {
+        lastDigest = stamp;
+        try {
+          const r = await runDigest(store);
+          console.log(
+            `[digest] ${hhmm}: yangi ${r.fresh}, yuborildi ${r.sent}, saralandi ${r.skipped}` +
+              (r.seeded.length ? `, birinchi o'qish: ${r.seeded.join(", ")}` : "")
+          );
+        } catch (err) {
+          console.error("[digest] xato:", (err as Error).message);
+          await notifyAdmins(`⚠️ Shaxsiy dayjest xatosi (${hhmm} Toshkent): ${(err as Error).message}`);
+        }
+      }
+
+      // 3) Oddiy jadval
       const s = effective(store);
       if (s.paused) return;
       if (!s.scheduleTimes.includes(hhmm) || lastFired === stamp) return;
@@ -84,7 +103,8 @@ async function main(): Promise<void> {
   const s = effective(store);
   console.log(
     `[service] ishga tushdi. Jadval: ${s.scheduleTimes.join(", ")} (Toshkent), ` +
-      `bir ishda ${s.maxPerRun} post. Admin: ${config.adminUserIds.join(", ")}`
+      `bir ishda ${s.maxPerRun} post. Admin: ${config.adminUserIds.join(", ")}. ` +
+      `Dayjest: ${config.digestChatId ? `yoqilgan (${config.digestHours}, har soat :05)` : "o'chiq"}`
   );
 }
 
