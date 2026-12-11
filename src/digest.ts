@@ -15,46 +15,112 @@ import { escapeHtml } from "./telegram.js";
 
 type Kind = "rss" | "anthropic" | "hf_papers";
 
+/** Mavzu — dayjestda bo'limlarga ajratish uchun. */
+type Topic = "kompaniya" | "shaxs" | "tadqiqot" | "trend" | "talim" | "siyosat" | "ozbekiston";
+
 interface DigestSource {
   name: string;
   kind: Kind;
   url: string;
+  topic: Topic;
+  /** Berilsa — faqat sarlavha/matni shunga mos elementlar olinadi (umumiy yangilik saytlari uchun). */
+  match?: RegExp;
   /** Shovqinli manba (Google News): AI faqat muhimlarini qoldiradi. */
   curate?: boolean;
   /** Bir ishda shu manbadan ko'pi bilan nechta element olinadi. */
   max?: number;
 }
 
-function gnews(query: string): string {
+function gnews(query: string, lang: "en" | "ru" = "en"): string {
   const q = encodeURIComponent(`${query} when:1d`);
-  return `https://news.google.com/rss/search?q=${q}&hl=en-US&gl=US&ceid=US:en`;
+  return lang === "ru"
+    ? `https://news.google.com/rss/search?q=${q}&hl=ru&gl=UZ&ceid=UZ:ru`
+    : `https://news.google.com/rss/search?q=${q}&hl=en-US&gl=US&ceid=US:en`;
 }
 
+/** Sun'iy intellektga oid so'zlar (o'zbekcha lotin/kirill, ruscha, inglizcha). */
+const AI_RE =
+  /sun['ʼ’‘`]?iy\s+intellekt|сунъий\s+интеллект|искусственн\S*\s+интеллект|нейросет|\bИИ\b|\bAI\b|ChatGPT|OpenAI|Anthropic|Claude|Gemini|artificial intelligence|machine learning/i;
+
 export const DIGEST_SOURCES: DigestSource[] = [
-  { name: "Anthropic", kind: "anthropic", url: "https://www.anthropic.com/news", max: 5 },
-  { name: "OpenAI", kind: "rss", url: "https://openai.com/news/rss.xml", max: 5 },
-  { name: "Google AI", kind: "rss", url: "https://blog.google/technology/ai/rss/", max: 5 },
-  { name: "Google DeepMind", kind: "rss", url: "https://deepmind.google/blog/rss.xml", max: 5 },
-  { name: "Microsoft", kind: "rss", url: "https://blogs.microsoft.com/feed/", curate: true, max: 5 },
-  { name: "Microsoft Research", kind: "rss", url: "https://www.microsoft.com/en-us/research/feed/", max: 3 },
-  { name: "Hugging Face", kind: "rss", url: "https://huggingface.co/blog/feed.xml", max: 3 },
-  { name: "Import AI", kind: "rss", url: "https://importai.substack.com/feed", max: 2 },
-  { name: "Latent Space", kind: "rss", url: "https://www.latent.space/feed", max: 2 },
-  { name: "Tadqiqotlar", kind: "hf_papers", url: "https://huggingface.co/api/daily_papers?limit=50", max: 3 },
+  { name: "Anthropic", topic: "kompaniya", kind: "anthropic", url: "https://www.anthropic.com/news", max: 5 },
+  { name: "OpenAI", topic: "kompaniya", kind: "rss", url: "https://openai.com/news/rss.xml", max: 5 },
+  { name: "Google AI", topic: "kompaniya", kind: "rss", url: "https://blog.google/technology/ai/rss/", max: 5 },
+  { name: "Google DeepMind", topic: "kompaniya", kind: "rss", url: "https://deepmind.google/blog/rss.xml", max: 5 },
+  { name: "Microsoft", topic: "kompaniya", kind: "rss", url: "https://blogs.microsoft.com/feed/", curate: true, max: 5 },
+  { name: "Microsoft Research", topic: "tadqiqot", kind: "rss", url: "https://www.microsoft.com/en-us/research/feed/", max: 3 },
+  { name: "Hugging Face", topic: "kompaniya", kind: "rss", url: "https://huggingface.co/blog/feed.xml", max: 3 },
+  { name: "Import AI", topic: "trend", kind: "rss", url: "https://importai.substack.com/feed", max: 2 },
+  { name: "Latent Space", topic: "trend", kind: "rss", url: "https://www.latent.space/feed", max: 2 },
+  { name: "Tadqiqotlar", topic: "tadqiqot", kind: "hf_papers", url: "https://huggingface.co/api/daily_papers?limit=50", max: 3 },
   {
     name: "Elon Musk",
+    topic: "shaxs",
     kind: "rss",
     url: gnews('"Elon Musk" (xAI OR Grok OR AI OR Tesla OR SpaceX OR Neuralink OR Starlink)'),
     curate: true,
     max: 8,
   },
-  { name: "xAI", kind: "rss", url: gnews("xAI Grok"), curate: true, max: 5 },
-  { name: "Bill Gates", kind: "rss", url: gnews('"Bill Gates"'), curate: true, max: 5 },
+  { name: "xAI", topic: "kompaniya", kind: "rss", url: gnews("xAI Grok"), curate: true, max: 5 },
+  { name: "Bill Gates", topic: "shaxs", kind: "rss", url: gnews('"Bill Gates"'), curate: true, max: 5 },
+  // --- Ta'limda AI ---
+  { name: "EdSurge", topic: "talim", kind: "rss", url: "https://www.edsurge.com/articles_rss", match: AI_RE, max: 3 },
+  { name: "The 74", topic: "talim", kind: "rss", url: "https://www.the74million.org/feed/", match: AI_RE, max: 3 },
+  { name: "Hechinger Report", topic: "talim", kind: "rss", url: "https://hechingerreport.org/feed/", match: AI_RE, max: 2 },
+  {
+    name: "Maktablarda AI",
+    topic: "talim",
+    kind: "rss",
+    url: gnews('("AI" OR "artificial intelligence") (schools OR students OR classroom OR curriculum)'),
+    curate: true,
+    max: 6,
+  },
+  {
+    name: "AI kompaniyalari ta'limda",
+    topic: "talim",
+    kind: "rss",
+    url: gnews("(Anthropic OR Claude OR OpenAI OR ChatGPT OR Gemini) (education OR schools OR students OR teachers)"),
+    curate: true,
+    max: 6,
+  },
+  // --- Davlat siyosati ---
+  {
+    name: "AI ta'lim siyosati",
+    topic: "siyosat",
+    kind: "rss",
+    url: gnews('"AI literacy" OR "AI education policy" OR "AI curriculum"'),
+    curate: true,
+    max: 5,
+  },
+  // --- Tadqiqot va trendlar ---
+  {
+    name: "arXiv: LLM va ta'lim",
+    topic: "tadqiqot",
+    kind: "rss",
+    url: "http://export.arxiv.org/api/query?search_query=abs:%22large%20language%20model%22%20AND%20abs:education&sortBy=submittedDate&sortOrder=descending&max_results=20",
+    max: 3,
+  },
+  { name: "MIT Technology Review", topic: "trend", kind: "rss", url: "https://www.technologyreview.com/topic/artificial-intelligence/feed", max: 3 },
+  // --- O'zbekiston (faqat AI'ga oidlari) ---
+  { name: "Kun.uz", topic: "ozbekiston", kind: "rss", url: "https://kun.uz/news/rss", match: AI_RE, max: 3 },
+  { name: "Kun.uz (ru)", topic: "ozbekiston", kind: "rss", url: "https://kun.uz/ru/news/rss", match: AI_RE, max: 3 },
+  { name: "Gazeta.uz", topic: "ozbekiston", kind: "rss", url: "https://www.gazeta.uz/oz/rss/", match: AI_RE, max: 3 },
+  { name: "Daryo", topic: "ozbekiston", kind: "rss", url: "https://daryo.uz/feed/", match: AI_RE, max: 3 },
+  { name: "UzA", topic: "ozbekiston", kind: "rss", url: "https://uza.uz/oz/rss", match: AI_RE, max: 3 },
+  {
+    name: "O'zbekistonda AI va ta'lim",
+    topic: "ozbekiston",
+    kind: "rss",
+    url: gnews("искусственный интеллект (школа OR образование OR Мирзиёев OR постановление) Узбекистан", "ru"),
+    curate: true,
+    max: 5,
+  },
 ];
 
 interface RawItem {
   id: string;
   source: string;
+  topic: Topic;
   title: string;
   link: string;
   snippet: string;
@@ -93,6 +159,7 @@ async function fetchRss(src: DigestSource): Promise<RawItem[]> {
       return {
         id: `${src.name}:${(it.guid ?? link).trim()}`,
         source: src.name,
+        topic: src.topic,
         title: clean(title),
         link,
         snippet: clean(it.contentSnippet ?? it.content ?? "").slice(0, 600),
@@ -101,6 +168,7 @@ async function fetchRss(src: DigestSource): Promise<RawItem[]> {
       };
     })
     .filter((x): x is RawItem & { date: number } => x !== null)
+    .filter((x) => !src.match || src.match.test(`${x.title} ${x.snippet}`))
     .sort((a, b) => b.date - a.date);
 }
 
@@ -116,16 +184,16 @@ async function fetchAnthropic(src: DigestSource, store: StateStore): Promise<Raw
     const id = `${src.name}:${link}`;
     // Ko'rilganlarni qayta ochmaymiz; birinchi ishga tushishda sahifalarni ochish shart emas.
     if (store.digestSeen(id) || !store.digestHasSource(src.name)) {
-      out.push({ id, source: src.name, title: slug, link, snippet: "", curate: false });
+      out.push({ id, source: src.name, topic: src.topic, title: slug, link, snippet: "", curate: false });
       continue;
     }
     try {
       const page = await getText(link);
       const title = page.match(/<meta property="og:title" content="([^"]+)"/)?.[1] ?? slug;
       const desc = page.match(/<meta (?:name|property)="(?:og:)?description" content="([^"]+)"/)?.[1] ?? "";
-      out.push({ id, source: src.name, title: clean(title), link, snippet: clean(desc).slice(0, 600), curate: false });
+      out.push({ id, source: src.name, topic: src.topic, title: clean(title), link, snippet: clean(desc).slice(0, 600), curate: false });
     } catch {
-      out.push({ id, source: src.name, title: slug, link, snippet: "", curate: false });
+      out.push({ id, source: src.name, topic: src.topic, title: slug, link, snippet: "", curate: false });
     }
   }
   return out;
@@ -149,6 +217,7 @@ async function fetchHfPapers(src: DigestSource): Promise<RawItem[]> {
     .map((p) => ({
       id: `${src.name}:${p.id}`,
       source: src.name,
+      topic: src.topic,
       title: clean(p.title),
       link: `https://huggingface.co/papers/${p.id}`,
       snippet: clean(p.summary).slice(0, 600),
