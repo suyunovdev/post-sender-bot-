@@ -5,6 +5,7 @@ import { runOnce } from "./poster.js";
 import { checkAccess } from "./telegram.js";
 import { notifyAdmins } from "./alerts.js";
 import { runDigest, exportDigest } from "./digest.js";
+import { channelExport, channelPublish, type ManualPost } from "./manual.js";
 
 /**
  * CLI (qo'lda ishlatish uchun). Doimiy xizmat: `node dist/service.js`.
@@ -24,6 +25,26 @@ async function main(): Promise<void> {
   if (args.includes("--healthcheck")) {
     await checkAccess();
     console.log("[healthcheck] Bot va kanal ulanishi OK ✅");
+    return;
+  }
+
+  // Kanalni tashqi agent yuritadi: navbatdagi slot materiali (JSON) / tayyor postni chiqarish (stdin JSON)
+  if (args.includes("--channel-export") || args.includes("--channel-publish")) {
+    const store = new StateStore(config.dbPath);
+    store.seedIfEmpty(SOURCES, PROJECTS);
+    try {
+      if (args.includes("--channel-export")) {
+        console.log(JSON.stringify(await channelExport(store)));
+      } else {
+        const chunks: Buffer[] = [];
+        for await (const c of process.stdin) chunks.push(c as Buffer);
+        const post = JSON.parse(Buffer.concat(chunks).toString("utf8")) as ManualPost;
+        const id = await channelPublish(store, post);
+        console.log(`[channel] ✅ chiqdi, message_id=${id ?? "?"}, navbat=${store.getSeq()}`);
+      }
+    } finally {
+      store.close();
+    }
     return;
   }
 
@@ -72,7 +93,9 @@ async function main(): Promise<void> {
   node dist/index.js --once          # hoziroq bir marta post qo'yish
   node dist/index.js --digest        # shaxsiy dayjest: hoziroq bir ish
   node dist/index.js --digest-test   # dayjest formatini sinash (har manbadan 1 ta, belgilamaydi)
-  node dist/index.js --digest-export # yangi elementlar JSON (AI'siz, xulosani tashqi agent qiladi)`);
+  node dist/index.js --digest-export # yangi elementlar JSON (AI'siz, xulosani tashqi agent qiladi)
+  node dist/index.js --channel-export   # kanal: navbatdagi slot materiali (JSON)
+  node dist/index.js --channel-publish  # kanal: stdin'dagi tayyor post JSON'ini chiqarish`);
 }
 
 main()
