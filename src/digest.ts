@@ -331,6 +331,7 @@ export async function runDigest(store: StateStore, opts: { test?: boolean } = {}
     if (!store.digestHasSource(s.name)) {
       // Birinchi ishga tushish: eski yangiliklarni yubormaymiz, faqat eslab qolamiz.
       for (const it of items) store.markDigest(it.id, it.source, it.title, false);
+      store.markDigest(`${s.name}:__seed__`, s.name, "", false); // bo'sh bo'lsa ham "o'qildi" belgisi
       if (items.length) result.seeded.push(`${s.name} (${items.length})`);
       continue;
     }
@@ -390,6 +391,7 @@ export async function exportDigest(store: StateStore): Promise<{ items: Omit<Raw
   for (const { s, items } of batches) {
     if (!store.digestHasSource(s.name)) {
       for (const it of items) store.markDigest(it.id, it.source, it.title, false);
+      store.markDigest(`${s.name}:__seed__`, s.name, "", false); // bo'sh bo'lsa ham "o'qildi" belgisi
       if (items.length) seeded.push(`${s.name} (${items.length})`);
       continue;
     }
