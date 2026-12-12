@@ -40,7 +40,7 @@ function gnews(query: string, lang: "en" | "ru" = "en"): string {
 
 /** Sun'iy intellektga oid so'zlar (o'zbekcha lotin/kirill, ruscha, inglizcha). */
 const AI_RE =
-  /sun['ʼ’‘`]?iy\s+intellekt|сунъий\s+интеллект|искусственн\S*\s+интеллект|нейросет|\bИИ\b|\bAI\b|ChatGPT|OpenAI|Anthropic|Claude|Gemini|artificial intelligence|machine learning/i;
+  /sun['ʼ’‘`]?iy\s+intellekt|сунъий\s+интеллект|искусственн\S*\s+интеллект|нейросет|\bИИ\b|\bAI\b(?!-\d)|ChatGPT|OpenAI|Anthropic|Claude|Gemini|artificial intelligence|machine learning/i;
 
 export const DIGEST_SOURCES: DigestSource[] = [
   { name: "Anthropic", topic: "kompaniya", kind: "anthropic", url: "https://www.anthropic.com/news", max: 5 },
